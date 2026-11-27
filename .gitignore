@@ -1,0 +1,39 @@
+
+# Dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Native builds and credentials
+.kotlin/
+ios/
+android/
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+
+# Debug and generated files
+.metro-health-check*
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.tsbuildinfo
+
+# macOS
+.DS_Store
+
+# Editor
+.vscode/
