@@ -1,9 +1,11 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { useRootNavigationState, useRouter, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useNova } from '@/nova/store';
 import { Button, Copy, Field, Notice, Row, Screen } from '@/nova/ui';
 
 export default function VerifyOtp() {
+  const router = useRouter();
+  const navigationReady = Boolean(useRootNavigationState()?.key);
   const { register } = useLocalSearchParams<{ register?: string }>();
   const { cloud } = useNova();
   const [code, setCode] = useState('');
@@ -11,9 +13,10 @@ export default function VerifyOtp() {
   const [resendAt, setResendAt] = useState(() => Date.now() + 30_000);
   const [message, setMessage] = useState('');
   const phone = cloud.pendingPhone;
+  const openPhoneSignIn = () => { if (navigationReady) router.dismissTo('/phone-sign-in'); };
 
   async function submit(action: 'verify' | 'resend') {
-    if (busy || !phone) return;
+    if (!navigationReady || busy || !phone) return;
     if (action === 'resend' && Date.now() < resendAt) {
       setMessage('Wait at least 30 seconds before requesting another code.');
       return;
@@ -41,12 +44,12 @@ export default function VerifyOtp() {
       <Field label="Verification code" value={code} onChangeText={text => setCode(text.replace(/\D/g, ''))}
         keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" maxLength={6} editable={!busy} />
       {!!message && <Notice>{message}</Notice>}
-      <Button label={busy === 'verify' ? 'Verifying…' : 'Verify and sign in'} disabled={!!busy || code.length !== 6} onPress={() => submit('verify')} />
-      <Row><Button label={busy === 'resend' ? 'Requesting…' : 'Resend code'} tone="quiet" disabled={!!busy} onPress={() => submit('resend')} />
-        <Button label="Change number" tone="quiet" disabled={!!busy} onPress={() => router.dismissTo('/phone-sign-in')} /></Row>
+      <Button label={busy === 'verify' ? 'Verifying…' : 'Verify and sign in'} disabled={!navigationReady || !!busy || code.length !== 6} onPress={() => submit('verify')} />
+      <Row><Button label={busy === 'resend' ? 'Requesting…' : 'Resend code'} tone="quiet" disabled={!navigationReady || !!busy} onPress={() => submit('resend')} />
+        <Button label="Change number" tone="quiet" disabled={!navigationReady || !!busy} onPress={openPhoneSignIn} /></Row>
     </> : <>
       <Copy>Request a verification code to continue.</Copy>
-      <Button label="Enter phone number" onPress={() => router.dismissTo('/phone-sign-in')} />
+      <Button label="Enter phone number" disabled={!navigationReady} onPress={openPhoneSignIn} />
     </>}
   </Screen>;
 }

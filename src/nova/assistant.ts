@@ -1,12 +1,27 @@
-import type { AssistantAction } from './model';
+import { journeyStatus, type Journey, type AssistantAction } from './model';
 
 export const prompts = [
   'I feel unsafe', 'Help me plan a journey', 'Find emergency resources',
-  'Contact my trusted circle', 'Help me prepare for travel', 'Travel checklist',
+  'Contact my trusted circle', 'Help me prepare for travel', 'Travel checklist', 'Journey status', 'How do I check in?',
 ] as const;
 
-export function localReply(prompt: string): { text: string; action?: AssistantAction } {
+export function localReply(prompt: string, journey?: Journey, now = Date.now()): { text: string; action?: AssistantAction } {
   const value = prompt.toLowerCase();
+  const hindi = /[\u0900-\u097f]/.test(value);
+  if (hindi && /असुरक्षित|खतरा|मदद|आपात/.test(value)) return {
+    text: 'अगर सुरक्षित हो, तो किसी खुले सार्वजनिक स्थान पर जाएँ जहाँ कर्मचारी हों। तुरंत मदद चाहिए तो स्थानीय आपातकालीन नंबर पर कॉल करें। संपर्क विकल्प देखने के लिए SOS खोलें।', action: 'sos',
+  };
+  if (/journey status|my journey|check.in|यात्रा की स्थिति|चेक.?इन/.test(value)) {
+    if (!journey) return { text: hindi ? 'अभी कोई सक्रिय यात्रा नहीं है। नई यात्रा में आगमन का समय तय करें।' :
+      'There is no active journey. Start one to set an arrival time and a check-in interval.', action: 'journey' };
+    const status = journeyStatus(journey, now);
+    const detail = hindi
+      ? { active: 'सक्रिय', overdue: 'आगमन की पुष्टि बाकी है', missed: 'आगमन की पुष्टि नहीं हुई', paused: 'अलर्ट रुके हैं', cancelled: 'रद्द', completed: 'पूरी' }[status]
+      : { active: 'Active', overdue: 'Awaiting arrival confirmation', missed: 'Missed arrival', paused: 'Alerts paused', cancelled: 'Cancelled', completed: 'Completed' }[status];
+    return { text: hindi ? detail + '। सुरक्षित हैं तो यात्रा खोलकर चेक-इन या आगमन की पुष्टि करें।' :
+      journey.destination + ': ' + detail + '. Open the journey to check in, confirm arrival, or review your options.', action: 'journey-status' };
+  }
+  if (hindi) return { text: 'मैं ऑफ़लाइन यात्रा सहायक हूँ। आप यात्रा की स्थिति, चेक-इन या मदद के बारे में पूछ सकते हैं।', action: 'journey-status' };
   if (/unsafe|danger|followed|emergency|sos|threat/.test(value)) return {
     text: 'If you can do so safely, move toward an open, staffed public place. If you need urgent help, use your local emergency number. NOVA can open contact options for you to review.', action: 'sos',
   };

@@ -1,5 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
+import { exportEvidence } from '@/nova/evidence';
 import { MediaPreview } from '@/nova/media';
 import { id, type Media } from '@/nova/model';
 import { discardCapture, removeMedia, saveMedia } from '@/nova/storage';
@@ -18,6 +19,7 @@ export function CaptureScreen() {
     if (!draft) return;
     try { discardCapture(draft.uri); } catch { /* The OS can reclaim temporary capture files. */ }
   }, [draft]);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [confirm, setConfirm] = useState<string>();
   const [selected, setSelected] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -25,6 +27,7 @@ export function CaptureScreen() {
 
   function discard() {
     setDraft(undefined);
+    setConfirmDiscard(false);
   }
 
   async function save() {
@@ -38,8 +41,9 @@ export function CaptureScreen() {
         discard(); setLibrary(true); setSelected(item.id); setStatus('Capture saved to your private library.');
       } else {
         await removeMedia(item.file);
+        setStatus('Capture details could not be saved. Your preview is still open.');
       }
-    } catch { setStatus('Capture could not be saved. Keep the preview open and try again.'); }
+    } catch { setStatus('Capture could not be saved. Check device storage and try again with the preview open.'); }
     finally { setBusy(false); }
   }
 
@@ -58,11 +62,14 @@ export function CaptureScreen() {
     setBusy(false);
   }
 
-  return <Screen title="NOVA Capture" subtitle="Capture openly and review before saving. Files are stored on this device.">
+  return <Screen title="NOVA Capture" subtitle="Capture openly and review before saving. Files stay private until you choose to export them.">
     {!!status && <Notice>{status}</Notice>}
     {draft ? <Card><Heading>Review {draft.kind}</Heading><MediaPreview kind={draft.kind} uri={draft.uri} />
-      <Row><Button label={busy ? 'Saving…' : 'Save capture'} disabled={busy} onPress={save} />
-        <Button label="Discard capture" tone="danger" disabled={busy} onPress={discard} /></Row>
+      {confirmDiscard ? <Row>
+        <Button label="Keep preview" tone="quiet" onPress={() => setConfirmDiscard(false)} />
+        <Button label="Confirm discard" tone="danger" onPress={discard} />
+      </Row> : <Row><Button label={busy ? 'Saving…' : 'Save capture'} disabled={busy} onPress={save} />
+        <Button label="Discard capture" tone="danger" disabled={busy} onPress={() => setConfirmDiscard(true)} /></Row>}
     </Card> : showLibrary ? <>
       <Button label="Open recorder" onPress={() => { setLibrary(false); setStatus(''); }} />
       {!data.media.length && <Copy>No captures saved yet.</Copy>}
@@ -75,6 +82,10 @@ export function CaptureScreen() {
           <Button label="Confirm delete capture" tone="danger" disabled={busy} onPress={() => remove(item)} />
         </Row> : <Row>
           <Button label={selected === item.id ? 'Close review' : 'Review capture'} tone="quiet" onPress={() => setSelected(selected === item.id ? undefined : item.id)} />
+          <Button label="Export capture" tone="quiet" disabled={busy} onPress={async () => {
+            try { await exportEvidence(item.file); }
+            catch (failure) { setStatus(failure instanceof Error ? failure.message : 'Export could not be opened.'); }
+          }} />
           <Button label="Delete capture" tone="danger" onPress={() => setConfirm(item.id)} />
         </Row>}
       </Card>)}

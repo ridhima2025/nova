@@ -2,10 +2,12 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Chip } from '@/nova/design';
 import { useNova } from '@/nova/store';
-import { Button, Card, Copy, Heading, Notice, Row } from '@/nova/ui';
+import { Button, Card, Copy, Field, Heading, Notice, Row } from '@/nova/ui';
 
 export function CloudAccount() {
   const { cloud } = useNova();
+  const [deleting, setDeleting] = useState(false);
+  const [deletionText, setDeletionText] = useState('');
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -28,7 +30,7 @@ export function CloudAccount() {
     {cloud.status === 'restoring' ? <Copy>Opening your saved session. Device data is still available.</Copy> :
       !cloud.userId ? <>
         <Copy>{cloud.configured ? 'Guest data stays on this device.' : 'Cloud sign-in is unavailable. Guest data stays on this device.'}</Copy>
-        {cloud.configured && <Button label="Sign in or create account" onPress={() => router.push('/phone-sign-in')} />}
+        {cloud.configured && <Button label="Sign in or create account" onPress={() => router.push('/email-sign-in')} />}
       </> : <>
         {cloud.syncEnabled ? <>
           <Chip label={status} paint={status === 'Synced' ? 'mint' : status === 'Failed' || status === 'Offline' ? 'coral' : 'sand'} />
@@ -48,8 +50,24 @@ export function CloudAccount() {
           </> : <Button label="Set up cloud sync" disabled={busy} onPress={() => setConfirm(true)} />}
         </>}
         {!!cloud.persistenceWarning && <Copy>{cloud.persistenceWarning}</Copy>}
+        <Button label={deleting ? 'Cancel account deletion' : 'Delete cloud account'} tone="danger" disabled={busy} onPress={() => {
+          setDeleting(!deleting); setDeletionText('');
+        }} />
+        {deleting && <>
+          <Copy>This permanently deletes your Supabase account, cloud records and shared Circle content. Device data can be cleared separately in Privacy.</Copy>
+          <Field label="Type DELETE to confirm" value={deletionText} onChangeText={setDeletionText} autoCapitalize="characters" />
+          <Button label="Permanently delete cloud account" tone="danger" disabled={busy || deletionText !== 'DELETE'}
+            onPress={() => run(async () => {
+              const result = await cloud.service<{ deleted: boolean }>('delete-account', { confirm: deletionText });
+              if (result.deleted !== true) throw new Error('Account deletion could not be confirmed.');
+              setDeleting(false); setDeletionText('');
+              await cloud.signOut();
+              setMessage('Cloud account deleted. Device data is still available.');
+            })} />
+        </>}
         <Button label="Sign out" tone="quiet" disabled={busy} onPress={() => run(cloud.signOut)} />
       </>}
+    <Button label="Emergency push and contact consent" tone="quiet" onPress={() => router.push('/emergency-alerts')} />
     {!!(message || cloud.message) && <Notice>{message || cloud.message}</Notice>}
   </Card>;
 }

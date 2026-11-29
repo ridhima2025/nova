@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { useRootNavigationState, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
@@ -6,8 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNova } from './store';
 
 export const color = {
-  background: '#FBF8F4', surface: '#FFFFFF', plum: '#382448', muted: '#66586D',
-  lavender: '#EDE3F5', border: '#E5DCE9', coral: '#FBE2DC', danger: '#872E3B',
+  background: '#F8F5FA', surface: '#FFFFFF', plum: '#382448', muted: '#66586D',
+  violet: '#70449C', lavender: '#EEE5F6', border: '#E5DCE9', coral: '#FBE2DC', danger: '#872E3B',
 };
 
 export function Button({ label, onPress, tone = 'primary', selected, disabled }: {
@@ -27,8 +27,8 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
       style={[styles.field, props.multiline && { minHeight: 88, textAlignVertical: 'top' }]} />
   </View>;
 }
-export function Card({ children }: { children: ReactNode }) {
-  return <View style={styles.card}>{children}</View>;
+export function Card({ children, tone }: { children: ReactNode; tone?: 'coral' | 'lavender' }) {
+  return <View style={[styles.card, tone && { backgroundColor: color[tone], borderWidth: 0 }]}>{children}</View>;
 }
 export function Copy({ children }: { children: ReactNode }) {
   return <Text style={styles.copy}>{children}</Text>;
@@ -43,6 +43,8 @@ export function Row({ children }: { children: ReactNode }) {
   return <View style={styles.row}>{children}</View>;
 }
 export function Screen({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
+  const router = useRouter();
+  const navigationReady = Boolean(useRootNavigationState()?.key);
   const insets = useSafeAreaInsets();
   const { ready, error } = useNova();
   return <View style={[styles.screen, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
@@ -50,7 +52,12 @@ export function Screen({ title, subtitle, children }: { title: string; subtitle?
     <ScrollView keyboardShouldPersistTaps="handled"
       contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 30 }]}>
       <View style={styles.screenHeader}>
-        <Button label="‹ Back" tone="quiet" onPress={() => router.canGoBack() ? router.back() : router.replace('/modes')} />
+        <Button label="‹ Back" tone="quiet" disabled={!navigationReady} onPress={() => {
+          if (navigationReady) {
+            if (router.canGoBack()) router.back();
+            else router.replace('/modes');
+          }
+        }} />
         <Text style={styles.brand}>NOVA</Text>
       </View>
       <Text accessibilityRole="header" style={styles.title}>{title}</Text>
@@ -72,7 +79,7 @@ const styles = StyleSheet.create({
   label: { color: color.plum, fontWeight: '600', fontSize: 14 },
   button: { minHeight: 44, borderRadius: 14, justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 15 },
   buttonText: { color: '#FFF', fontSize: 14, fontWeight: '700', textAlign: 'center' },
-  primary: { backgroundColor: color.plum },
+  primary: { backgroundColor: color.violet },
   quiet: { backgroundColor: color.lavender },
   danger: { backgroundColor: color.coral },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

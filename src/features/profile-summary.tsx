@@ -1,7 +1,7 @@
 import { CloudAccount } from './cloud-account';
 import { router, type Href } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
-import { Avatar, Chip, ListAction, type IconName, typeStyle } from '@/nova/design';
+import { Avatar, Chip, IconBox, ListAction, type IconName, typeStyle } from '@/nova/design';
 import { MediaPreview } from '@/nova/media';
 import { useNova } from '@/nova/store';
 import { color } from '@/nova/ui';
@@ -19,7 +19,7 @@ export function ProfileSummary() {
   return <>
     <View style={styles.profile}>
       {profile?.photo ? <MediaPreview file={profile.photo} kind="photo" avatarLabel={profile.name} /> :
-        <Avatar name={profile?.name ?? 'NOVA'} size={60} />}
+        profile ? <Avatar name={profile.name} size={52} /> : <IconBox name="profile" size={50} />}
       <View style={{ flex: 1, gap: 4 }}>
         <Text style={typeStyle.section}>{profile?.name ?? 'Local profile'}</Text>
         {profile && <Text style={typeStyle.small}>{profile.country}</Text>}
@@ -38,6 +38,7 @@ export function ProfileSummary() {
     <Text accessibilityRole="header" style={typeStyle.section}>Settings</Text>
     <View style={styles.group}>{settings.map(({ href, ...item }) => <ListAction key={item.title} {...item}
       onPress={() => router.push(href)} />)}</View>
+    <Text style={[typeStyle.small, { textAlign: 'center' }]}>Your data. Your choice.</Text>
   </>;
 }
 const styles = StyleSheet.create({

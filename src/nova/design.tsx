@@ -65,23 +65,24 @@ export function ChipButton({ label, name, onPress, selected, disabled }: {
     <Text style={[styles.actionText, selected && { color: '#FFF' }]}>{label}</Text>
   </Pressable>;
 }
-export function Grid({ children }: { children: ReactNode[] }) {
+export function Grid({ children, columns = 2 }: { children: ReactNode[]; columns?: 2 | 3 }) {
   return <View style={{ gap: 9 }}>
-    {Array.from({ length: Math.ceil(children.length / 2) }, (_, index) => (
+    {Array.from({ length: Math.ceil(children.length / columns) }, (_, index) => (
       <View key={index} style={styles.gridRow}>
-        <View style={styles.cell}>{children[index * 2]}</View>
-        <View style={styles.cell}>{children[index * 2 + 1]}</View>
+        {Array.from({ length: columns }, (_, column) =>
+          <View key={column} style={styles.cell}>{children[index * columns + column]}</View>)}
       </View>
     ))}
   </View>;
 }
-export function Tile({ name, title, detail, paint, onPress }: {
-  name: IconName; title: string; detail?: string; paint?: Paint; onPress: () => void;
+export function Tile({ name, title, detail, paint, onPress, compact }: {
+  name: IconName; title: string; detail?: string; paint?: Paint; onPress: () => void; compact?: boolean;
 }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={detail}
-    onPress={onPress} style={({ pressed }) => [styles.tile, pressed && styles.tilePressed]}>
-    <View style={styles.tileTop}><IconBox name={name} paint={paint} size={31} /><Icon name="arrow" size={13} tint={color.muted} /></View>
-    <Text style={styles.actionText}>{title}</Text>
+    onPress={onPress} style={({ pressed }) => [styles.tile, compact && styles.compactTile, pressed && styles.tilePressed]}>
+    {compact ? <Icon name={name} size={20} tint={color.violet} /> :
+      <View style={styles.tileTop}><IconBox name={name} paint={paint} size={31} /><Icon name="arrow" size={13} tint={color.muted} /></View>}
+    <Text style={[styles.actionText, compact && styles.compactLabel]}>{title}</Text>
     {detail && <Text numberOfLines={2} style={styles.small}>{detail}</Text>}
   </Pressable>;
 }
@@ -144,6 +145,8 @@ const styles = StyleSheet.create({
   gridRow: { flexDirection: 'row', alignItems: 'stretch', gap: 9 },
   cell: { flex: 1, minWidth: 0 },
   tile: { flex: 1, gap: 5, minHeight: 75, padding: 10, borderRadius: 16, borderWidth: 1, borderColor: color.border, backgroundColor: color.surface },
+  compactTile: { minHeight: 64, padding: 7, borderWidth: 0, borderRadius: 12 },
+  compactLabel: { fontSize: 12 },
   tileTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   tilePressed: { backgroundColor: color.lavender },
   listAction: { flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 58, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 13 },

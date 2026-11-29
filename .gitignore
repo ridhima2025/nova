@@ -17,6 +17,7 @@ expo-env.d.ts
 .kotlin/
 ios/
 android/
+google-services.json
 *.jks
 *.keystore
 *.p8
@@ -37,3 +38,6 @@ yarn-error.*
 
 # Editor
 .vscode/
+
+# Supabase CLI connection cache
+supabase/.temp/

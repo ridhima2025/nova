@@ -1,3 +1,4 @@
+import { AudioRecorder } from './audio-recorder';
 import { CameraView, useCameraPermissions, useMicrophonePermissions } from 'expo-camera';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -53,7 +54,7 @@ export function Recorder({ onCapture, openLibrary }: { onCapture: (value: Captur
       }} />)}
       <Button label="Private library" tone="quiet" disabled={busy} onPress={openLibrary} />
     </Row>
-    {mode === 'audio' ? <Card><Copy>Standalone audio recording requires a native audio module. Audio recording is available in supported browsers.</Copy></Card>
+    {mode === 'audio' ? <AudioRecorder onCapture={onCapture} onBusy={setBusy} />
       : permission?.granted ? <>
         {focused && <CameraView key={mode + facing} ref={camera} facing={facing}
           mode={mode === 'photo' ? 'picture' : 'video'} mute={!mic?.granted}

@@ -1,4 +1,4 @@
-import { createElement, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Card, Copy, Notice, Row } from '@/nova/ui';
 import { useClock } from '@/nova/reminders';
 import type { CaptureDraft } from './capture-screen';
@@ -97,10 +97,8 @@ export function Recorder({ onCapture, openLibrary }: { onCapture: (value: Captur
       }} />)}
       <Button label="Private library" tone="quiet" disabled={recording || starting} onPress={openLibrary} />
     </Row>
-    {stream && mode !== 'audio' && createElement('video', {
-      ref: video, autoPlay: true, muted: true, playsInline: true, 'aria-label': 'Camera preview',
-      style: { width: '100%', minHeight: 180, maxHeight: 380, borderRadius: 18, backgroundColor: '#211827' },
-    })}
+    {stream && mode !== 'audio' && <video ref={video} autoPlay muted playsInline aria-label="Camera preview"
+      style={{ width: '100%', minHeight: 180, maxHeight: 380, borderRadius: 18, backgroundColor: '#211827' }} />}
     {recording && <Notice>Recording · {Math.max(0, Math.floor((now - started) / 1000))} seconds</Notice>}
     {stream ? <Row>
       <Button label={recording ? 'Stop recording' : mode === 'photo' ? 'Take photo' : 'Record ' + mode}

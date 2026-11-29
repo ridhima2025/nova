@@ -1,6 +1,7 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import { Linking } from 'react-native';
 import { useState } from 'react';
-import { id, validDate, type Trip } from '@/nova/model';
+import { id, mapSearch, validDate, type Trip } from '@/nova/model';
 import { useNova } from '@/nova/store';
 import { Button, Card, Copy, Field, Heading, Notice, Row, Screen } from '@/nova/ui';
 
@@ -14,6 +15,7 @@ const blank: Omit<Trip, 'id'> = {
 };
 
 export default function TripsScreen() {
+  const router = useRouter();
   const { data, update } = useNova();
   const { new: newTrip } = useLocalSearchParams<{ new?: string }>();
   const [draft, setDraft] = useState<Trip | null>(newTrip === '1' ? { ...blank, id: id() } : null);
@@ -53,6 +55,9 @@ export default function TripsScreen() {
     {data.trips.map(trip => <Card key={trip.id}>
       <Heading>{trip.destination}, {trip.country}</Heading>
       <Copy>{trip.departure} to {trip.returnDate} · Your saved details</Copy>
+      <Button label="Open destination in Maps" tone="quiet" onPress={() => {
+        Linking.openURL(mapSearch([trip.destination, trip.country].join(', '))).catch(() => setMessage('Maps could not open. Your trip details are still available here.'));
+      }} />
       {fields.slice(4).map(([key, label]) => trip[key] ? <Copy key={key}>{label} · {trip[key]}</Copy> : null)}
       {remove === trip.id ? <Row>
         <Button label="Keep trip" tone="quiet" onPress={() => setRemove(undefined)} />

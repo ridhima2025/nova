@@ -1,0 +1,4 @@
+# Exotel cannot present a Supabase JWT. Only this callback skips gateway JWT verification.
+# The handler requires a per-attempt capability and confirms status with Exotel over HTTPS.
+[functions.nova-exotel-sms-status]
+verify_jwt = false

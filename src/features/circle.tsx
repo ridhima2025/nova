@@ -1,6 +1,7 @@
+import { SharedCircle } from './shared-circle';
 import { router } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
-import { Avatar, Chip, ChipButton, IconBox, IconButton, Sheet, typeStyle } from '@/nova/design';
+import { Avatar, Chip, ChipButton, IconBox, IconButton, ListAction, Sheet, typeStyle } from '@/nova/design';
 import { useEffect, useState } from 'react';
 import { MediaPreview } from '@/nova/media';
 import { id, type Post } from '@/nova/model';
@@ -10,7 +11,8 @@ import { useNova } from '@/nova/store';
 import { Button, Card, color, Copy, Field, Heading, Notice, Row } from '@/nova/ui';
 
 export function Circle() {
-  const { data, update } = useNova();
+  const { data, update, cloud } = useNova();
+  const [shared, setShared] = useState(false);
   const [filter, setFilter] = useState<'all' | 'support'>('all');
   const [composing, setComposing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -51,16 +53,20 @@ export function Circle() {
     setUpload(undefined); setPhoto(undefined);
   }
   return <>
+    <View style={styles.shared}><ListAction name="circle" title="Open shared Circle" detail="Choose a shared space" onPress={() => {
+      if (cloud.userId) setShared(true);
+      else router.push('/email-sign-in');
+    }} /></View>
+    {shared && cloud.userId && <SharedCircle key={cloud.userId} close={() => setShared(false)} />}
     <View style={styles.toolbar}>
-      <Chip label="Local feed" />
-      <ChipButton name="plus" label="Create post" selected onPress={() => setComposing(true)} />
-    </View>
-    <Row>
       <ChipButton label="All posts" selected={filter === 'all'} onPress={() => setFilter('all')} />
       <ChipButton name="heart" label="Support" selected={filter === 'support'} onPress={() => setFilter('support')} />
-      <IconButton name="help" label="Community guidelines" onPress={() => setGuidelines(true)} />
-    </Row>
-    <Text style={typeStyle.small}>Posts, support requests and reports are visible only on this device.</Text>
+      <Chip label="Local feed" />
+    </View>
+    <Card><Text style={typeStyle.label}>Only on this device</Text>
+      <Text style={typeStyle.small}>Posts, support requests and reports are visible only on this device.</Text>
+    </Card>
+    {!!posts.length && <Button label="Write a post" onPress={() => setComposing(true)} />}
     {guidelines && <Sheet visible title="Community guidelines" close={() => setGuidelines(false)}>
       <Copy>Be respectful, seek consent before sharing someone else’s story or photo, and keep private contact details and precise locations out of posts. Use SOS if you need to contact someone urgently.</Copy>
     </Sheet>}
@@ -92,11 +98,13 @@ export function Circle() {
     {!posts.length && <View style={styles.empty}><IconBox name="circle" size={46} />
       <Text style={typeStyle.section}>{filter === 'support' ? 'No support requests' : 'Start the conversation'}</Text>
       <Text style={[typeStyle.small, { textAlign: 'center' }]}>Share an experience or save a support request.</Text>
-      <ChipButton name="plus" label={filter === 'support' ? 'Create support request' : 'Write a post'} onPress={() => {
+      <ChipButton selected name="plus" label={filter === 'support' ? 'Create support request' : 'Write a post'} onPress={() => {
         setSupport(filter === 'support'); setComposing(true);
       }} />
     </View>}
     {posts.map(post => <PostCard key={post.id} post={post} />)}
+    <View style={styles.guidelines}><ListAction name="heart" title="A thoughtful space"
+      detail="Share with care. Keep personal details private." onPress={() => setGuidelines(true)} /></View>
     {!!data.blockedAuthors.length && <Card><Heading>Blocked profiles</Heading>
       {data.blockedAuthors.map(author => <Button key={author} label={'Unblock ' + author} tone="quiet" onPress={() => update(current => ({
         ...current, blockedAuthors: current.blockedAuthors.filter(item => item !== author),
@@ -164,8 +172,10 @@ function PostCard({ post }: { post: Post }) {
 }
 
 const styles = StyleSheet.create({
+  shared: { borderRadius: 16, backgroundColor: color.lavender, padding: 4 },
+  guidelines: { borderRadius: 16, backgroundColor: color.surface },
   toolbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 9, flexWrap: 'wrap' },
-  empty: { padding: 16, alignItems: 'center', gap: 8, borderRadius: 18, backgroundColor: color.lavender },
+  empty: { padding: 24, alignItems: 'center', gap: 8, borderRadius: 18, backgroundColor: color.lavender },
   post: { padding: 11, gap: 8, borderRadius: 17, borderWidth: 1, borderColor: color.border, backgroundColor: color.surface },
   reactions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, borderTopWidth: StyleSheet.hairlineWidth, borderColor: color.border, paddingTop: 6 },
   comment: { ...typeStyle.body, backgroundColor: color.background, padding: 8, borderRadius: 10 },

@@ -1,5 +1,6 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { CloudError, createCloudClient } from './cloud/client';
+import { createContext, useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
+import { emergencyRevision } from './cloud/emergency';
+import { CloudError, createCloudClient, type SupabaseClient } from './cloud/client';
 import { sessionVault } from './cloud/session-vault';
 import { diff, emptyRecords, merge, normalize, project, restore, SyncConflict, withoutDefaults, type Records } from './cloud/records';
 import { emptyData, type Data } from './model';
@@ -21,13 +22,19 @@ type Cloud = CloudState & {
   disableSync: () => Promise<void>;
   sendCode: (phone: string, register?: boolean) => Promise<void>;
   verifyCode: (phone: string, code: string) => Promise<void>;
+  authenticateAccount: (action: (client: SupabaseClient) => Promise<string | undefined>) => Promise<boolean>;
+  emailClient?: SupabaseClient;
   enableSync: (options: { consent: true; importGuest?: boolean }) => Promise<void>;
   syncNow: () => Promise<void>;
+  emergency: <T>(action: string, payload?: Record<string, unknown>) => Promise<T>;
+  community: <T>(action: string, payload?: Record<string, unknown>) => Promise<T>;
+  service: <T>(action: string, payload?: Record<string, unknown>) => Promise<T>;
   signOut: () => Promise<void>;
 };
 type Account = { scope: string; owner: string; data: Data; baseline?: Records; enabled: boolean; imported?: boolean };
 type Store = {
   data: Data;
+  dataScope: string;
   ready: boolean;
   error: string;
   clearError: () => void;
@@ -65,38 +72,6 @@ export function NovaProvider({ children }: { children: ReactNode }) {
   const syncing = useRef(false);
   const authEpoch = useRef(0);
 
-  useEffect(() => {
-    let alive = true;
-    readData().then(raw => {
-      if (!alive) return;
-      guest.current = parseData(raw);
-      setData(guest.current);
-      writable.current = true;
-    }).catch(() => {
-      if (alive) setError('Saved data could not be opened. Editing is unavailable until it can be read.');
-    }).finally(() => {
-      if (!alive) return;
-      setReady(true);
-      if (!client) return;
-      const epoch = authEpoch.current;
-      void client.restoreSession().then(async result => {
-        if (!alive || epoch !== authEpoch.current) return;
-        const userId = client.userId;
-        if (!userId) {
-          setCloudState({ status: 'local', message: result === 'expired' ? 'Your session expired. Sign in again.' : undefined });
-          return;
-        }
-        await openCachedAccount(userId, epoch);
-        if (!alive || epoch !== authEpoch.current) return;
-        setCloudState({ status: result === 'offline' ? 'offline' : 'signed-in', userId });
-        if (result !== 'offline') await syncNow();
-      }).catch(failure => {
-        if (alive && epoch === authEpoch.current) setCloudState({ status: 'error', userId: client.userId, message: authFailure(failure) });
-      });
-    });
-    return () => { alive = false; };
-  }, []);
-
   function serialize<T>(work: () => Promise<T>) {
     const task = queue.current.then(work);
     queue.current = task.then(() => {}, () => {});
@@ -115,7 +90,8 @@ export function NovaProvider({ children }: { children: ReactNode }) {
     try {
       await serialize(async () => {
         if (!writable.current || target !== account.current) throw new Error('Local data is unavailable or the account changed.');
-        const next = change(target?.data ?? guest.current);
+        const previous = target?.data ?? guest.current;
+        const next = emergencyRevision(previous, change(previous));
         if (target) {
           const changed = target.enabled && Object.keys(diff(project(target.data), project(next))).length > 0;
           await saveAccount(target, next);
@@ -157,21 +133,22 @@ export function NovaProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  async function verifyCode(phone: string, code: string) {
+  async function authenticateAccount(action: (client: SupabaseClient) => Promise<string | undefined>) {
     if (!client) throw new Error('Supabase is not configured.');
     const epoch = ++authEpoch.current;
     setCloudState({ status: 'authenticating', userId: client.userId });
     try {
-      const userId = await client.verifyCode(phone, code);
-      if (epoch !== authEpoch.current) return;
+      const userId = await action(client);
+      if (epoch !== authEpoch.current) return false;
+      if (!userId) { localState(); return false; }
       setPendingPhone(undefined);
-      setCloudState({ status: 'signed-in', userId });
       try {
         await openCachedAccount(userId, epoch);
-        if (epoch === authEpoch.current) void syncNow();
+        if (epoch === authEpoch.current) { setCloudState({ status: 'signed-in', userId }); void syncNow(); }
       } catch (failure) {
         if (epoch === authEpoch.current) setCloudState({ status: 'error', userId, message: authFailure(failure) });
       }
+      return true;
     } catch (failure) {
       if (epoch === authEpoch.current) setCloudState({ status: 'error', userId: client.userId, message: authFailure(failure) });
       throw failure;
@@ -197,8 +174,9 @@ export function NovaProvider({ children }: { children: ReactNode }) {
   async function openCachedAccount(userId: string, epoch: number) {
     await serialize(async () => {
       if (!writable.current) return;
-      const target = await readAccount(userId);
-      if (target && client?.userId === userId && authEpoch.current === epoch) activate(target);
+      const scope = 'account-' + userId;
+      const target = await readAccount(userId) ?? { scope, owner: userId, data: emptyData(), enabled: false };
+      if (client?.userId === userId && authEpoch.current === epoch) activate(target);
     });
   }
 
@@ -254,7 +232,7 @@ export function NovaProvider({ children }: { children: ReactNode }) {
         if (account.current !== target || client.userId !== target.owner) return;
         const local = !target.baseline && remote.revision > 0 ? withoutDefaults(target.data) : project(target.data);
         const combined = merge(target.baseline ?? emptyRecords(), local, remote.records);
-        const next = restore(combined, target.data);
+        const next = emergencyRevision(target.data, restore(combined, target.data));
         // Persist the rebase before sending it, so retries never lose pending writes.
         await saveAccount(target, next, remote.records);
         return project(next);
@@ -284,17 +262,60 @@ export function NovaProvider({ children }: { children: ReactNode }) {
     } finally { syncing.current = false; }
   }
 
+  const openFromEffect = useEffectEvent(openCachedAccount);
+  const syncFromEffect = useEffectEvent(syncNow);
+
+  useEffect(() => {
+    let alive = true;
+    readData().then(raw => {
+      if (!alive) return;
+      guest.current = parseData(raw);
+      setData(guest.current);
+      writable.current = true;
+    }).catch(() => {
+      if (alive) setError('Saved data could not be opened. Editing is unavailable until it can be read.');
+    }).finally(() => {
+      if (!alive) return;
+      setReady(true);
+      if (!client) return;
+      const epoch = authEpoch.current;
+      void client.restoreSession().then(async result => {
+        if (!alive || epoch !== authEpoch.current) return;
+        const userId = client.userId;
+        if (!userId) {
+          setCloudState({ status: 'local', message: result === 'expired' ? 'Your session expired. Sign in again.' : undefined });
+          return;
+        }
+        await openFromEffect(userId, epoch);
+        if (!alive || epoch !== authEpoch.current) return;
+        setCloudState({ status: result === 'offline' ? 'offline' : 'signed-in', userId });
+        if (result !== 'offline') await syncFromEffect();
+      }).catch(failure => {
+        if (alive && epoch === authEpoch.current) setCloudState({ status: 'error', userId: client.userId, message: authFailure(failure) });
+      });
+    });
+    return () => { alive = false; };
+  }, [client]);
+
   useEffect(() => {
     if (!owner) return;
-    const interval = setInterval(() => { void syncNow(); }, 20_000);
+    const interval = setInterval(() => { void syncFromEffect(); }, 20_000);
     return () => clearInterval(interval);
-    // The callback reads the current account and data from refs.
-  }, [owner, client]);
+  }, [owner]);
 
   async function signOut() {
     const epoch = ++authEpoch.current;
     setPendingPhone(undefined);
-    const revoke = client?.signOut().catch(() => false);
+    const token = account.current?.data.emergencyPushToken;
+    const revoke = (async () => {
+      let removed = true;
+      if (token) {
+        try { await client?.emergency('remove-device', { token }); }
+        catch { removed = false; }
+      }
+      await client?.signOut();
+      return removed;
+    })().catch(() => false);
     await serialize(async () => {
       account.current = undefined;
       setOwner(undefined);
@@ -325,10 +346,26 @@ export function NovaProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  return <Context.Provider value={{ data, ready, error, clearError: () => setError(''), update, reset,
+  return <Context.Provider value={{ data, dataScope: account.current?.owner ?? 'guest', ready, error, clearError: () => setError(''), update, reset,
     cloud: { ...cloudState, configured: !!client, syncEnabled: !!account.current?.enabled, guestImported: !!account.current?.imported, pendingPhone,
       persistenceWarning: client?.persistenceWarning ?? (client && !client.persistent ? 'This build keeps sign-in for the current app session only.' : undefined),
-      disableSync, sendCode, verifyCode, enableSync, syncNow, signOut } }}>
+      emergency: async (action, payload) => {
+        if (!client?.userId || client.userId !== cloudState.userId || account.current?.owner !== client.userId) {
+          throw new Error('The emergency alert account is no longer active.');
+        }
+        return client.emergency(action, payload);
+      },
+      community: async (action, payload) => {
+        if (!client?.userId) throw new Error('Sign in to use shared Circle.');
+        return client.community(action, payload);
+      },
+      service: async (action, payload) => {
+        if (!client?.userId) throw new Error('Sign in to use this service.');
+        return client.service(action, payload);
+      },
+      disableSync, sendCode, authenticateAccount, emailClient: client,
+      verifyCode: async (phone, code) => { await authenticateAccount(current => current.verifyCode(phone, code)); },
+      enableSync, syncNow, signOut } }}>
     {children}
   </Context.Provider>;
 }

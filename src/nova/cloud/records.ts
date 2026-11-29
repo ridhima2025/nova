@@ -20,7 +20,7 @@ export function project(data: Data): Records {
   }
   result.preferences.preferences = { ...data.preferences };
   for (const item of data.contacts) result.trusted_contacts[item.id] = { ...item };
-  for (const { location: _location, checkIns, ...item } of data.journeys) {
+  for (const { location: _location, escalationHandoffs: _handoffs, cloudMonitor: _cloudMonitor, checkIns, ...item } of data.journeys) {
     result.journeys[item.id] = item;
     for (const at of checkIns) result.check_ins[JSON.stringify([item.id, at])] = { parentId: item.id, at };
   }
@@ -47,6 +47,8 @@ export function restore(rows: Records, local: Data): Data {
     preferences: { ...defaults, ...rows.preferences.preferences },
     journeys: all<Journey>('journeys').map(item => ({
       ...item, location: local.journeys.find(journey => journey.id === item.id)?.location,
+      escalationHandoffs: local.journeys.find(journey => journey.id === item.id)?.escalationHandoffs,
+      cloudMonitor: local.journeys.find(journey => journey.id === item.id)?.cloudMonitor,
       contactIds: item.contactIds.filter(id => contactIds.has(id)),
       checkIns: all<{ parentId: string; at: number }>('check_ins').filter(row => row.parentId === item.id).map(row => row.at).sort((a, b) => a - b),
     })).sort((a, b) => a.startedAt - b.startedAt),

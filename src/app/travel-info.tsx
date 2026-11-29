@@ -1,14 +1,17 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { openDocument, pickDocument, releaseDocument } from '@/nova/document';
 import { removeMedia, saveMedia } from '@/nova/storage';
-import { id, type SavedInfo } from '@/nova/model';
+import { id, validDate, type SavedInfo } from '@/nova/model';
+import { useClock } from '@/nova/reminders';
 import { useNova } from '@/nova/store';
 import { Button, Card, Copy, Field, Heading, Notice, Row, Screen } from '@/nova/ui';
 
 const kinds = ['Address', 'Hotel', 'Transport', 'Document reference', 'Emergency information'];
 export default function TravelInfoScreen() {
+  const router = useRouter();
   const { data, update } = useNova();
+  const now = useClock();
   const { kind } = useLocalSearchParams<{ kind?: string }>();
   const category = typeof kind === 'string' && kinds.includes(kind) ? kind : undefined;
   const defaultKind = category ?? kinds[0];
@@ -22,11 +25,13 @@ export default function TravelInfoScreen() {
   useEffect(() => () => { if (attachment) releaseDocument(attachment); }, [attachment]);
 
   async function save() {
+    const reviewDate = draft.kind === 'Document reference' ? draft.reviewDate?.trim() : undefined;
+    if (reviewDate && !validDate(reviewDate)) { setMessage('Enter a real review date in YYYY-MM-DD format.'); return; }
     setBusy(true); setMessage('');
     let added: string | undefined;
     const old = data.saved.find(item => item.id === draft.id)?.file;
     try {
-      const item = { ...draft, id: draft.id || id(), title: draft.title.trim(), value: draft.value.trim() };
+      const item = { ...draft, id: draft.id || id(), title: draft.title.trim(), value: draft.value.trim(), reviewDate: reviewDate || undefined };
       if (attachment) {
         added = id() + '.pdf';
         await saveMedia(attachment, added);
@@ -52,6 +57,8 @@ export default function TravelInfoScreen() {
         tone={draft.kind === kind ? 'primary' : 'quiet'} onPress={() => { setAttachment(undefined); setDraft({ ...draft, kind, file: kind === 'Document reference' ? draft.file : undefined }); }} />)}</Row>
       <Field label="Title" value={draft.title} maxLength={100} onChangeText={title => setDraft({ ...draft, title })} />
       <Field label="Details" value={draft.value} maxLength={2000} multiline onChangeText={value => setDraft({ ...draft, value })} />
+      {draft.kind === 'Document reference' && <Field label="Review or expiry date (YYYY-MM-DD)"
+        value={draft.reviewDate ?? ''} maxLength={10} onChangeText={reviewDate => setDraft({ ...draft, reviewDate })} />}
       {draft.kind === 'Document reference' && <Row>
         <Button label={attachment || draft.file ? 'Replace PDF' : 'Attach PDF'} tone="quiet" onPress={async () => {
           try { const uri = await pickDocument(); if (uri) setAttachment(uri); }
@@ -72,6 +79,7 @@ export default function TravelInfoScreen() {
     {!!message && <Notice>{message}</Notice>}
     {!entries.length && !stays.length && <Copy>No references saved.</Copy>}
     {entries.map(item => <Card key={item.id}><Heading>{item.title}</Heading><Copy>{item.kind} · Your saved information</Copy><Copy>{item.value}</Copy>
+      {item.reviewDate && <Copy>{new Date(item.reviewDate + 'T23:59:59').getTime() < now ? 'Review overdue' : 'Review by'} · {item.reviewDate}</Copy>}
       {item.file && <Button label="Open saved PDF" tone="quiet" onPress={() => {
         if (item.file) openDocument(item.file).catch(() => setMessage('The saved document could not be opened.'));
       }} />}

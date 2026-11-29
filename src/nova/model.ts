@@ -7,7 +7,7 @@ export type Preferences = {
 };
 export type Profile = { name: string; phone: string; country: string; photo?: string };
 export type Contact = { id: string; name: string; phone: string; primary: boolean };
-export type Point = { latitude: number; longitude: number };
+export type Point = { latitude: number; longitude: number; recordedAt?: number; address?: string };
 export type Journey = {
   id: string;
   origin: string;
@@ -19,6 +19,12 @@ export type Journey = {
   interval: number;
   checkIns: number[];
   status: 'active' | 'completed' | 'cancelled';
+  graceMinutes?: number;
+  cloudMonitor?: { revision: number; message: string; timezone: string; shareLocation: boolean; point?: Point; disabled?: boolean };
+  arrivalPaused?: boolean;
+  missedAt?: number;
+  escalationHandoffs?: { deadline: number; keys: string[] };
+  arrivalResponse?: 'confirmed' | 'false-alarm';
   endedAt?: number;
   location?: Point;
 };
@@ -27,16 +33,16 @@ export type Trip = {
   accommodation: string; transport: string; itinerary: string; addresses: string;
 };
 export type ChecklistItem = { id: string; text: string; done: boolean };
-export type SavedInfo = { id: string; title: string; kind: string; value: string; file?: string };
+export type SavedInfo = { id: string; title: string; kind: string; value: string; file?: string; reviewDate?: string };
 export type Media = { id: string; kind: 'photo' | 'video' | 'audio'; file: string; createdAt: number };
 export type Post = {
   id: string; author: string; text: string; photo?: string; support: boolean; createdAt: number;
   liked: boolean; reported: boolean; comments: { id: string; text: string }[];
 };
-export type AssistantAction = 'sos' | 'journey' | 'places' | 'contacts' | 'trips' | 'checklist';
+export type AssistantAction = 'sos' | 'journey' | 'journey-status' | 'places' | 'contacts' | 'trips' | 'checklist';
 export type Message = { id: string; role: 'you' | 'nova'; text: string; action?: AssistantAction };
 export type Data = {
-  version: 1; profile: Profile | null; preferences: Preferences; contacts: Contact[];
+  version: 1; emergencyPushToken?: string; profile: Profile | null; preferences: Preferences; contacts: Contact[];
   journeys: Journey[]; trips: Trip[]; checklist: ChecklistItem[]; saved: SavedInfo[];
   media: Media[]; posts: Post[]; blockedAuthors: string[]; messages: Message[];
 };
@@ -82,8 +88,46 @@ export function nextCheckIn(journey: Journey) {
   return (journey.checkIns.at(-1) ?? journey.startedAt) + journey.interval * 60_000;
 }
 
+export function arrivalDeadline(journey: Journey) {
+  return journey.eta + (journey.graceMinutes ?? 5) * 60_000;
+}
+
 export function journeyStatus(journey: Journey, now = Date.now()) {
-  return journey.status === 'active' && now >= journey.eta ? 'overdue' : journey.status;
+  if (journey.status !== 'active') return journey.status;
+  if (journey.arrivalPaused) return 'paused';
+  if (journey.missedAt || now >= arrivalDeadline(journey)) return 'missed';
+  return now >= journey.eta ? 'overdue' : 'active';
+}
+
+export function markMissed(journey: Journey, now: number): Journey {
+  return !journey.missedAt && journeyStatus(journey, now) === 'missed'
+    ? { ...journey, missedAt: arrivalDeadline(journey) } : journey;
+}
+
+export function setArrivalPaused(journey: Journey, paused: boolean, now: number): Journey {
+  if (journey.status !== 'active' || (!paused && journey.eta <= now)) return journey;
+  return { ...journey, arrivalPaused: paused };
+}
+
+export function latestJourneyPoint(saved?: Point, sample?: Point) {
+  if (!sample || (saved?.recordedAt ?? 0) > (sample.recordedAt ?? 0) ||
+      (saved && sample.recordedAt === saved.recordedAt &&
+        sample.latitude === saved.latitude && sample.longitude === saved.longitude && (!sample.address || sample.address === saved.address))) return saved;
+  return sample;
+}
+
+export function missedArrivalMessage(journey: Journey, name?: string, point = journey.location) {
+  const lines = [
+    name?.trim() ? 'This is ' + name.trim() + '.' : 'This is a NOVA journey update.',
+    'Missed arrival: I have not confirmed my arrival. Please check in with me.',
+    'Journey: ' + journey.origin + ' → ' + journey.destination + '.',
+    'Expected arrival: ' + new Date(journey.eta).toLocaleString() + '.',
+  ];
+  if (point) {
+    lines.push('Last known location' + (point.recordedAt ? ' (' + new Date(point.recordedAt).toLocaleString() + ')' : ' (time unavailable)') +
+      ': ' + [point.address, mapSearch(point.latitude + ',' + point.longitude)].filter(Boolean).join(' · '));
+  } else lines.push('Last known location unavailable.');
+  return lines.join('\n');
 }
 
 export function pointLabel(point: Point) {
@@ -94,10 +138,16 @@ export function mapSearch(query: string) {
   return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(query);
 }
 
+export function formatEmergencyLocation(point: Point) {
+  const when = point.recordedAt ? ' (' + new Date(point.recordedAt).toLocaleString() + ')' : '';
+  return 'Shared location' + when + ': ' +
+    [point.address, mapSearch(point.latitude + ',' + point.longitude)].filter(Boolean).join(' · ');
+}
+
 export function emergencyMessage(point?: Point, journey?: Journey) {
   const lines = ['I need help. Please contact me as soon as you can.'];
   if (journey) lines.push('Journey: ' + journey.origin + ' → ' + journey.destination + '.');
-  if (point) lines.push('Location: ' + mapSearch(pointLabel(point)));
+  if (point) lines.push(formatEmergencyLocation(point));
   return lines.join('\n');
 }
 
@@ -108,15 +158,15 @@ export function validJourneyTiming(etaMinutes: number, checkInMinutes: number) {
 
 export function recordCheckIn(journey: Journey, now: number, location?: Point): Journey {
   if (journey.status !== 'active') return journey;
-  return { ...journey, location: location ?? journey.location, checkIns: [...journey.checkIns, now] };
+  return { ...journey, location: latestJourneyPoint(journey.location, location), checkIns: [...journey.checkIns, now] };
 }
 
 export function extendJourney(journey: Journey, now: number): Journey {
   if (journey.status !== 'active') return journey;
-  return { ...journey, eta: Math.max(now, journey.eta) + 15 * 60_000 };
+  return { ...journey, eta: Math.max(now, journey.eta) + 15 * 60_000, missedAt: undefined };
 }
 
-export function endJourney(journey: Journey, status: 'completed' | 'cancelled', now: number, location?: Point): Journey {
+export function endJourney(journey: Journey, status: 'completed' | 'cancelled', now: number, location?: Point, response: 'confirmed' | 'false-alarm' = 'confirmed'): Journey {
   if (journey.status !== 'active') return journey;
-  return { ...journey, status, endedAt: now, location: location ?? journey.location };
+  return { ...journey, status, arrivalResponse: status === 'completed' ? response : undefined, endedAt: now, location: latestJourneyPoint(journey.location, location) };
 }

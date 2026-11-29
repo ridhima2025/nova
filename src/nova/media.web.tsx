@@ -4,14 +4,18 @@ import { mediaUri } from './storage';
 import { Copy } from './ui';
 import type { Media } from './model';
 
-export function MediaPreview({ file, uri, kind, avatarLabel }: { file?: string; uri?: string; kind: Media['kind']; avatarLabel?: string }) {
+type PreviewProps = { file?: string; uri?: string; kind: Media['kind']; avatarLabel?: string };
+
+export function MediaPreview(props: PreviewProps) {
+  return <Preview key={JSON.stringify([props.file, props.uri])} {...props} />;
+}
+
+function Preview({ file, uri, kind, avatarLabel }: PreviewProps) {
   const [source, setSource] = useState(uri);
   const [error, setError] = useState(false);
   useEffect(() => {
     let alive = true;
     let objectUrl: string | undefined;
-    setSource(uri);
-    setError(false);
     if (file) mediaUri(file).then(value => {
       if (!alive) { URL.revokeObjectURL(value); return; }
       objectUrl = value;
