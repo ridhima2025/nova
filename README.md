@@ -6,7 +6,13 @@
 
 NOVA helps you plan a journey, set an arrival check-in, and keep trusted contacts within reach. Use **Local** for everyday journeys and **Global** to plan trips and organize travel information.
 
-[Try it in your browser](#try-it-in-your-browser) · [Build for Android](#build-for-android) · [Developer guide](DEVELOPMENT.md)
+[Try it in your browser](#try-it-in-your-browser) · [Build for Android](#build-for-android) · [Roadmap](#roadmap) · [Developer guide](DEVELOPMENT.md)
+
+## Phone preview
+
+<img src="docs/images/nova-phone-preview.png" alt="NOVA phone UI mockup showing the Local map preview, journey shortcuts, and SOS" width="300">
+
+*Design mockup of the Local dashboard. The current app layout may differ.*
 
 ## What you can do
 
@@ -39,10 +45,15 @@ npm run web
 
 Use the [local Android build instructions](DEVELOPMENT.md#local-android-build) to generate an installable APK with Android Studio’s toolchain. Use a native build to test device reminders, GPS, and phone-app handoffs. Browser support for these features varies.
 
-## Tech stack and status
+## Roadmap
+
+| Planned feature | Where it stands |
+| --- | --- |
+| **Automatic voice check-in** | An AI callback would ask the traveler whether they arrived safely or need help after a missed arrival. The prototype still needs carrier verification and live call testing. |
+| **Automatic SMS to trusted contacts** | The goal is to send an alert to opted-in contacts after a missed arrival. Carrier SMS requires provider approval and delivery testing. Today, NOVA lets you review and send an SOS draft through your phone’s messaging app. |
+
+## Tech stack
 
 NOVA uses **Expo SDK 58, React Native, Expo Router, and TypeScript**. Core records stay on the device by default. **Supabase** supports optional accounts, sync, and shared features when configured.
-
-Automated AI phone callbacks are a prototype pending carrier verification and end-to-end testing. The current SOS flow asks you to review the action before opening your dialler or messaging app.
 
 See the [developer guide](DEVELOPMENT.md) for cloud setup, platform behavior, and testing.
